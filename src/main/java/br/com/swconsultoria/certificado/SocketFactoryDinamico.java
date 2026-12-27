@@ -133,9 +133,30 @@ public class SocketFactoryDinamico implements ProtocolSocketFactory {
         }
     }
 
+    /**
+     * Liga a conferência do nome do servidor (RFC 2818): o certificado apresentado precisa ser do endereço chamado.
+     *
+     * <p>O {@code SSLSocket} criado direto pelo {@code SSLSocketFactory} só confere a cadeia do certificado, não o
+     * nome, e o Commons HttpClient 3.1 também não confere. Sem isto, qualquer certificado válido emitido por uma
+     * autoridade do cacerts, para qualquer site, é aceito no lugar do certificado da SEFAZ, e quem estiver na mesma rede
+     * do emissor consegue se passar pelo webservice.</p>
+     *
+     * <p>Como em {@link #applyMscapiWorkaround(Socket)}, precisa ser chamado antes do handshake.</p>
+     *
+     * @param socket socket recém-criado pelo SSLContext, antes do connect/handshake
+     */
+    private static void conferirNomeDoServidor(Socket socket) {
+        if (!(socket instanceof SSLSocket)) return;
+        SSLSocket sslSocket = (SSLSocket) socket;
+        SSLParameters params = sslSocket.getSSLParameters();
+        params.setEndpointIdentificationAlgorithm("HTTPS");
+        sslSocket.setSSLParameters(params);
+    }
+
     @Override
     public Socket createSocket(final String host, final int port, final InetAddress localAddress, final int localPort, final HttpConnectionParams params) throws IOException {
         final Socket socket = this.ssl.getSocketFactory().createSocket();
+        conferirNomeDoServidor(socket);
         applyMscapiWorkaround(socket);
         socket.bind(new InetSocketAddress(localAddress, localPort));
         socket.connect(new InetSocketAddress(host, port), 60000);
@@ -145,6 +166,7 @@ public class SocketFactoryDinamico implements ProtocolSocketFactory {
     @Override
     public Socket createSocket(final String host, final int port, final InetAddress clientHost, final int clientPort) throws IOException {
         Socket socket = this.ssl.getSocketFactory().createSocket(host, port, clientHost, clientPort);
+        conferirNomeDoServidor(socket);
         applyMscapiWorkaround(socket);
         return socket;
     }
@@ -152,6 +174,7 @@ public class SocketFactoryDinamico implements ProtocolSocketFactory {
     @Override
     public Socket createSocket(final String host, final int port) throws IOException {
         Socket socket = this.ssl.getSocketFactory().createSocket(host, port);
+        conferirNomeDoServidor(socket);
         applyMscapiWorkaround(socket);
         return socket;
     }
